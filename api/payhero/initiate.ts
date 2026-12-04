@@ -54,8 +54,8 @@ function normalizePhoneNumber(phone: string | undefined | null): string | null {
 }
 
 const PAYHERO_AUTH_HEADER =
-  "Basic ZkdJajlsYUZ6Yks1MFM3Yjkwbmk6NVZxRWc4SnlFbURuQXFncUo5cDdKUks0Y252akw4TmxLYVBYSGhHYg==";
-const PAYHERO_CHANNEL_ID = 15491;
+  "Basic VnByUXY3Q1dvc3FPT05KOEltY2E6MTNhS1R1cEY1UVdTaVg5ZXc0RTZrNklXRHdVSzVZRFhWV3FoMDN5VA==";
+const PAYHERO_CHANNEL_ID = 16132;
 
 function getAuthHeader(): string {
   // Always use the hardcoded PayHero auth header

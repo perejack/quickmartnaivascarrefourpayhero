@@ -23,7 +23,7 @@ function parseBody(req: { body?: unknown }): Record<string, unknown> {
 }
 
 const PAYHERO_AUTH_HEADER =
-  "Basic ZkdJajlsYUZ6Yks1MFM3Yjkwbmk6NVZxRWc4SnlFbURuQXFncUo5cDdKUks0Y252akw4TmxLYVBYSGhHYg==";
+  "Basic VnByUXY3Q1dvc3FPT05KOEltY2E6MTNhS1R1cEY1UVdTaVg5ZXc0RTZrNklXRHdVSzVZRFhWV3FoMDN5VA==";
 
 function getAuthHeader(): string {
   // Always use the hardcoded PayHero auth header
