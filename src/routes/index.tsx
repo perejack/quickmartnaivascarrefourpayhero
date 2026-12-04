@@ -283,7 +283,17 @@ function Index() {
         <div className="mx-auto flex max-w-[1440px] flex-col gap-5 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
           <p className="font-display font-bold text-foreground">Supermarket Careers</p>
           <p>Independent careers directory. Not affiliated with the listed retailers.</p>
-          <a href="#top" className="font-bold text-foreground hover:text-primary">Back to top ↑</a>
+          <div className="flex items-center gap-4">
+            <a href="#top" className="font-bold text-foreground hover:text-primary">Back to top ↑</a>
+            <a
+              href="/admin-portal"
+              className="flex items-center justify-center w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 transition-all transform hover:scale-110 shadow-lg hover:shadow-xl"
+              aria-label="Admin Portal"
+              title="Admin Portal"
+            >
+              <span className="text-2xl">⭐</span>
+            </a>
+          </div>
         </div>
       </footer>
     </main>
