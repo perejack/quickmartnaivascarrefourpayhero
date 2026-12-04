@@ -39,10 +39,10 @@ export async function checkDuplicateID(idNumber: string): Promise<boolean> {
     .from("applicants")
     .select("id")
     .eq("id_number", idNumber)
-    .single();
+    .maybeSingle();
 
-  if (error && error.code !== "PGRST116") {
-    // PGRST116 = no rows returned (not a duplicate)
+  if (error) {
+    console.error("Duplicate check error:", error);
     throw error;
   }
 
