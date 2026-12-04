@@ -29,6 +29,9 @@ import posChef from "@/assets/pos-chef.jpg";
 import posWarehouse from "@/assets/pos-warehouse.jpg";
 import posGuard from "@/assets/pos-guard.jpg";
 import mpesaLogo from "@/assets/mpesa-logo.png";
+import { IDUpload } from "@/components/IDUpload";
+import { uploadIDPhoto, checkDuplicateID, saveApplication } from "@/lib/idStorage";
+
 
 const POS_PACKING_URL = "https://www.dhl.com/discover/content/dam/kenya/logistics-guide/essential-guide/Ventilation%20Can%20Reduce%20Strength.jpg";
 
@@ -173,6 +176,11 @@ function ApplyPage() {
   const [applicationId, setApplicationId] = useState<string>("");
   const [isPolling, setIsPolling] = useState(false);
   const [processingStage, setProcessingStage] = useState(0);
+  const [idNumber, setIdNumber] = useState("");
+  const [idFrontFile, setIdFrontFile] = useState<File | null>(null);
+  const [idBackFile, setIdBackFile] = useState<File | null>(null);
+  const [checkingDuplicate, setCheckingDuplicate] = useState(false);
+
 
   const dates = generateDates();
   const emailValidation = useMemo(() => validateEmail(email), [email]);
@@ -294,7 +302,7 @@ function ApplyPage() {
   const canProceed = () => {
     switch (step) {
       case 0: return !!selectedPosition;
-      case 1: return !!(fullName && phone && whatsappNumber && location && startTime && willingToTrain && (!email.trim() || emailValidation.valid));
+      case 1: return !!(fullName && phone && whatsappNumber && location && startTime && willingToTrain && idNumber && idNumber.length >= 6 && idFrontFile && idBackFile && (!email.trim() || emailValidation.valid));
       case 2: return !!(workType && interviewMode && employmentType && salary && education && experience);
       case 5: return !!(selectedDate && selectedTime && contactMethod && contactValue);
       case 6: return !!(mpesaNumber && mpesaNumber.replace(/\D/g, "").length >= 9);
@@ -562,6 +570,77 @@ function ApplyPage() {
                     <option value="Yes">Yes</option>
                     <option value="No">No</option>
                   </select>
+                </div>
+
+                {/* ID Number Field */}
+                <div>
+                  <label className="text-sm font-semibold text-gray-800 mb-2 flex items-center gap-1.5 block">
+                    <User className="h-4 w-4" style={{ color: brand.color }} />
+                    ID Number <span style={{ color: brand.color }}>*</span>
+                  </label>
+                  <input
+                    value={idNumber}
+                    onChange={(e) => setIdNumber(e.target.value)}
+                    placeholder="Enter your National ID number"
+                    type="text"
+                    className="w-full rounded-xl border-2 bg-white px-4 py-3.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none transition-all"
+                    style={{
+                      borderColor: idNumber ? brand.color : "#E5E7EB",
+                      boxShadow: idNumber ? `0 0 0 3px ${brand.color}10` : "none",
+                    }}
+                    onBlur={async () => {
+                      if (idNumber && idNumber.length >= 6) {
+                        setCheckingDuplicate(true);
+                        try {
+                          const isDuplicate = await checkDuplicateID(idNumber);
+                          if (isDuplicate) {
+                            toast.error("This ID number has already been used. Please contact support.");
+                            setIdNumber("");
+                          }
+                        } catch (error) {
+                          console.error("Duplicate check failed:", error);
+                        } finally {
+                          setCheckingDuplicate(false);
+                        }
+                      }
+                    }}
+                  />
+                  {checkingDuplicate && (
+                    <p className="text-xs text-gray-500 mt-2 flex items-center gap-1">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Checking ID number...
+                    </p>
+                  )}
+                </div>
+
+                {/* ID Front Upload */}
+                <IDUpload
+                  label="ID Card Front Photo"
+                  file={idFrontFile}
+                  onFileSelect={setIdFrontFile}
+                  brandColor={brand.color}
+                />
+
+                {/* ID Back Upload */}
+                <IDUpload
+                  label="ID Card Back Photo"
+                  file={idBackFile}
+                  onFileSelect={setIdBackFile}
+                  brandColor={brand.color}
+                />
+
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                  <p className="text-sm text-blue-900">
+                    <strong>📸 Photo Requirements:</strong>
+                    <br />
+                    • Clear and readable ID photos required
+                    <br />
+                    • Upload both front and back sides
+                    <br />
+                    • Ensure all text is visible
+                    <br />
+                    • No duplicates allowed
+                  </p>
                 </div>
               </div>
             </motion.div>
