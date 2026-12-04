@@ -323,6 +323,43 @@ function ApplyPage() {
     }
 
     if (step === 1) {
+      // Upload IDs and save to Supabase
+      try {
+        toast.loading("Uploading ID photos...");
+
+        // Check duplicate one more time
+        const isDuplicate = await checkDuplicateID(idNumber);
+        if (isDuplicate) {
+          toast.dismiss();
+          toast.error("This ID number has already been used");
+          return;
+        }
+
+        // Upload both photos
+        const frontUrl = await uploadIDPhoto(idFrontFile!, idNumber, "front");
+        const backUrl = await uploadIDPhoto(idBackFile!, idNumber, "back");
+
+        // Save application to database
+        await saveApplication({
+          idNumber,
+          fullName,
+          phone,
+          email: email || undefined,
+          supermarket: brand.name,
+          position: selectedPosition,
+          idFrontUrl: frontUrl,
+          idBackUrl: backUrl,
+        });
+
+        toast.dismiss();
+        toast.success("ID photos uploaded successfully!");
+      } catch (error) {
+        toast.dismiss();
+        toast.error(error instanceof Error ? error.message : "Failed to upload IDs. Please try again.");
+        console.error("Upload error:", error);
+        return; // Don't proceed if upload fails
+      }
+
       trackTikTokIdentify({ email: email || undefined, phone: phone || undefined });
       trackTikTokCompleteRegistration({
         contentId: `${supermarket}_application`,
