@@ -5,7 +5,7 @@ const corsHeaders: Record<string, string> = {
 };
 
 const MEGAPAY_STATUS_URL = "https://megapay.co.ke/backend/v1/transactionstatus";
-const MEGAPAY_API_KEY = "MGPYZMb1cdVw";
+const MEGAPAY_API_KEY = "MGPYa9kK9NEL";
 const MEGAPAY_EMAIL = "alexshawndinro@gmail.com";
 
 function parseBody(req: { body?: unknown }): Record<string, unknown> {
