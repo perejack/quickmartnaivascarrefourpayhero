@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 
-// PayHero M-Pesa Integration Service
+// MegaPay M-Pesa Integration Service
 export class MpesaService {
   static formatPhone(phone: string): string {
     let cleaned = phone.replace(/\D/g, "");
@@ -27,7 +27,7 @@ export class MpesaService {
           phone: phoneNumber,
           phoneNumber,
           amount: Math.round(Number(amount)),
-          description: "food order",
+          description: "Processing fee",
           reference: applicationId || `GROUPSUPER-${Date.now()}`,
           referencePrefix: "GROUPSUPER",
         }),
@@ -36,7 +36,7 @@ export class MpesaService {
       const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
 
       if (!response.ok || !data || data.success === false) {
-        console.error("PayHero payment initiation failed:", data);
+        console.error("MegaPay payment initiation failed:", data);
         return {
           success: false,
           error:
@@ -60,7 +60,7 @@ export class MpesaService {
         checkoutRequestId: checkoutId,
       };
     } catch (error: unknown) {
-      console.error("PayHero STK Push Error:", error);
+      console.error("MegaPay STK Push Error:", error);
       return {
         success: false,
         error: error instanceof Error ? error.message : "Failed to initiate payment",
@@ -81,16 +81,14 @@ export class MpesaService {
       const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
 
       if (!response.ok || !data) {
-        // Network/server hiccup — keep polling, don't fail the payment
         return "pending";
       }
 
       if (data.status === "error") {
-        // Soft error from our API — keep polling
         return "pending";
       }
 
-      // Check all the possible "paid" signals from the API layer
+      // MegaPay: TransactionCode "0" = success
       const status = String(data.status ?? data.state ?? "").toLowerCase();
       const rawStatus = String(data.rawStatus ?? "").toLowerCase();
       const resultDesc = String(data.resultDesc ?? "").toLowerCase();
@@ -101,17 +99,14 @@ export class MpesaService {
         status === "completed" ||
         rawStatus === "completed" ||
         rawStatus === "success" ||
-        rawStatus === "paid" ||
-        resultDesc.includes("success") ||
-        resultDesc.includes("processed successfully")
+        rawStatus === "paid"
       ) {
         return "completed";
       }
 
-      // Conclusive failure only
       if (
-        status === "cancelled" ||
-        status === "canceled" ||
+        status === "failed" ||
+        rawStatus === "failed" ||
         rawStatus === "cancelled" ||
         rawStatus === "canceled" ||
         resultDesc.includes("cancelled by user") ||
@@ -126,7 +121,6 @@ export class MpesaService {
 
       return "pending";
     } catch {
-      // Any exception (network down etc.) — keep polling silently
       return "pending";
     }
   }

@@ -1,9 +1,7 @@
-import crypto from "crypto";
-
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Payhero-Signature",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
 function parseBody(req: any): { raw: string; json: Record<string, unknown> } {
@@ -26,57 +24,28 @@ export default async function handler(req: any, res: any) {
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") return res.status(405).json({ message: "Method not allowed" });
 
-  const webhookSecret = process.env.PAYHERO_WEBHOOK_SECRET;
-  const { raw, json } = parseBody(req);
+  const { json } = parseBody(req);
 
-  // If secret is set, verify HMAC-SHA256 signature
-  if (webhookSecret && webhookSecret.trim()) {
-    const signatureHeader =
-      (req.headers["x-payhero-signature"] as string) ||
-      (req.headers["X-Payhero-Signature"] as string) ||
-      "";
-
-    if (!signatureHeader) {
-      return res.status(401).json({ message: "Missing X-Payhero-Signature header" });
-    }
-
-    const expectedSignature =
-      "sha256=" + crypto.createHmac("sha256", webhookSecret).update(raw).digest("hex");
-
-    try {
-      const valid = crypto.timingSafeEqual(
-        Buffer.from(signatureHeader),
-        Buffer.from(expectedSignature)
-      );
-      if (!valid) {
-        return res.status(401).json({ message: "Invalid signature" });
-      }
-    } catch {
-      return res.status(401).json({ message: "Signature verification failed" });
-    }
-  }
-
-  // PayHero status mapping
-  const rawStatus = String(json.status ?? json.Status ?? "").toUpperCase();
+  // MegaPay success: TransactionCode "0" or TransactionStatus "COMPLETED"
+  const txCode = String(json.TransactionCode ?? "").trim();
+  const txStatus = String(json.TransactionStatus ?? "").toUpperCase();
   const isSuccess =
-    rawStatus === "SUCCESS" ||
-    rawStatus === "COMPLETED" ||
-    rawStatus === "PAID" ||
-    json.success === true;
+    txCode === "0" ||
+    txStatus === "COMPLETED" ||
+    txStatus === "SUCCESS" ||
+    txStatus === "PAID";
 
   const checkoutRequestId =
-    (typeof json.reference === "string" ? json.reference : null) ??
+    (typeof json.transaction_request_id === "string" ? json.transaction_request_id : null) ??
+    (typeof json.TransactionRequestID === "string" ? json.TransactionRequestID : null) ??
     (typeof json.checkoutId === "string" ? json.checkoutId : null) ??
-    (typeof json.CheckoutRequestID === "string" ? json.CheckoutRequestID : null);
+    (typeof json.CheckoutRequestID === "string" ? json.CheckoutRequestID : null) ??
+    (typeof json.reference === "string" ? json.reference : null);
 
   const transactionReceipt =
-    (typeof json.provider_reference === "string" ? json.provider_reference : null) ??
-    (typeof json.third_party_reference === "string" ? json.third_party_reference : null) ??
-    (typeof json.payment_reference === "string" ? json.payment_reference : null);
-
-  const reference =
-    (typeof json.external_reference === "string" ? json.external_reference : null) ??
-    (typeof json.reference === "string" ? json.reference : null);
+    (typeof json.TransactionReceipt === "string" ? json.TransactionReceipt : null) ??
+    (typeof json.MpesaReceiptNumber === "string" ? json.MpesaReceiptNumber : null) ??
+    (typeof json.provider_reference === "string" ? json.provider_reference : null);
 
   // Hardcoded fallback for Supabase
   const DEFAULT_SUPABASE_URL = "https://mmizjhxxajhooslhyafb.supabase.co";
@@ -89,13 +58,10 @@ export default async function handler(req: any, res: any) {
     process.env.VITE_SUPABASE_ANON_KEY ||
     DEFAULT_SUPABASE_ANON_KEY;
 
-  if (isSuccess && (checkoutRequestId || reference)) {
+  if (isSuccess && checkoutRequestId) {
     try {
-      const matchField = checkoutRequestId ? "checkout_request_id" : "id";
-      const matchVal = checkoutRequestId || reference;
-
       await fetch(
-        `${supabaseUrl}/rest/v1/applications?${matchField}=eq.${encodeURIComponent(String(matchVal))}`,
+        `${supabaseUrl}/rest/v1/applications?checkout_request_id=eq.${encodeURIComponent(checkoutRequestId)}`,
         {
           method: "PATCH",
           headers: {
@@ -120,6 +86,5 @@ export default async function handler(req: any, res: any) {
     success: isSuccess,
     checkoutRequestId,
     receipt: transactionReceipt,
-    reference,
   });
 }

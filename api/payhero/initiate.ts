@@ -4,10 +4,20 @@ const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
-const PAYHERO_BASE_URL = "https://backend.payhero.co.ke";
+const MEGAPAY_URL = "https://megapay.co.ke/backend/v1/initiatestk";
+const MEGAPAY_API_KEY = "MGPYZMb1cdVw";
+const MEGAPAY_EMAIL = "alexshawndinro@gmail.com";
 
 function parseBody(req: { body?: unknown }): Record<string, unknown> {
   const raw = req.body;
+  if (raw && typeof raw === "object" && Buffer.isBuffer(raw)) {
+    try {
+      const parsed = JSON.parse(raw.toString("utf-8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     return raw as Record<string, unknown>;
   }
@@ -22,108 +32,76 @@ function parseBody(req: { body?: unknown }): Record<string, unknown> {
   return {};
 }
 
-function normalizePhoneNumber(phone: string | undefined | null): string | null {
-  if (!phone) return null;
+type PhoneValidationResult = {
+  isValid: boolean;
+  error?: string;
+  normalized?: string;
+};
 
-  const cleaned = String(phone).replace(/\D/g, "");
-
-  // If already in international format
-  if (cleaned.startsWith("254") && cleaned.length === 12) {
-    return cleaned;
+function validateAndNormalizePhone(phone: string | undefined | null): PhoneValidationResult {
+  if (!phone || !String(phone).trim()) {
+    return { isValid: false, error: "Please enter your phone number" };
   }
 
-  // If starts with a leading zero (e.g., 0712345678)
-  if (cleaned.startsWith("0") && cleaned.length === 10) {
-    return "254" + cleaned.slice(1);
+  const raw = String(phone).trim();
+  const cleaned = raw.replace(/\D/g, "");
+
+  if (!cleaned) {
+    return { isValid: false, error: "Phone number must contain digits only" };
   }
 
-  // If local Kenya format without leading zero (e.g., 712345678)
-  if ((cleaned.startsWith("7") || cleaned.startsWith("1")) && cleaned.length === 9) {
-    return "254" + cleaned;
+  if (cleaned.startsWith("2540")) {
+    if (cleaned.length < 13) return { isValid: false, error: `Phone number is too short (${cleaned.length}/13 digits).` };
+    if (cleaned.length > 13) return { isValid: false, error: `Phone number is too long (${cleaned.length}/13 digits).` };
+    const prefix = cleaned.charAt(4);
+    if (prefix !== "7" && prefix !== "1") return { isValid: false, error: "Invalid phone prefix. Use 07 or 01." };
+    return { isValid: true, normalized: "254" + cleaned.slice(4) };
   }
 
-  // +25407XXXXXXXX typed → stripped = 25407XXXXXXXX (13 digits) — remove the extra 0
-  if (cleaned.startsWith("2540") && cleaned.length === 13) {
-    return "254" + cleaned.slice(4);
+  if (cleaned.startsWith("254")) {
+    if (cleaned.length === 11) return { isValid: true, normalized: cleaned };
+    if (cleaned.length < 12) return { isValid: false, error: `Phone number is too short (${cleaned.length}/12 digits).` };
+    if (cleaned.length > 12) return { isValid: false, error: `Phone number is too long (${cleaned.length}/12 digits).` };
+    const prefix = cleaned.charAt(3);
+    if (prefix !== "7" && prefix !== "1") return { isValid: false, error: "Invalid prefix after 254. Use 2547... or 2541..." };
+    return { isValid: true, normalized: cleaned };
   }
 
-  // 11-digit 254 prefix — pass through (e.g. test numbers)
-  if (cleaned.startsWith("254") && cleaned.length === 11) return cleaned;
-
-  return null;
-}
-
-const PAYHERO_AUTH_HEADER =
-  "Basic VnByUXY3Q1dvc3FPT05KOEltY2E6MTNhS1R1cEY1UVdTaVg5ZXc0RTZrNklXRHdVSzVZRFhWV3FoMDN5VA==";
-const PAYHERO_CHANNEL_ID = 16132;
-
-function getAuthHeader(): string {
-  // Always use the hardcoded PayHero auth header
-  return PAYHERO_AUTH_HEADER;
-}
-
-function getChannelId(): number {
-  // Always use the hardcoded PayHero channel/till ID (15491)
-  return PAYHERO_CHANNEL_ID;
-}
-
-function extractReference(data: Record<string, unknown>): string | null {
-  const direct =
-    data.reference ??
-    data.Reference ??
-    data.checkoutId ??
-    data.checkoutRequestId ??
-    data.CheckoutRequestID;
-
-  if (typeof direct === "string" && direct.trim()) return direct;
-
-  const nested = data.data;
-  if (nested && typeof nested === "object") {
-    const nestedObj = nested as Record<string, unknown>;
-    const nestedRef =
-      nestedObj.reference ??
-      nestedObj.Reference ??
-      nestedObj.checkoutId ??
-      nestedObj.checkoutRequestId ??
-      nestedObj.CheckoutRequestID;
-    if (typeof nestedRef === "string" && nestedRef.trim()) return nestedRef;
+  if (cleaned.startsWith("0")) {
+    const secondDigit = cleaned.charAt(1);
+    if (secondDigit !== "7" && secondDigit !== "1") return { isValid: false, error: "Kenyan numbers must start with 07 or 01." };
+    if (cleaned.length < 10) return { isValid: false, error: `Phone number is too short (${cleaned.length}/10 digits).` };
+    if (cleaned.length > 10) return { isValid: false, error: `Phone number is too long (${cleaned.length}/10 digits).` };
+    return { isValid: true, normalized: "254" + cleaned.slice(1) };
   }
 
-  return null;
+  if (cleaned.startsWith("7") || cleaned.startsWith("1")) {
+    if (cleaned.length < 9) return { isValid: false, error: `Phone number is too short (${cleaned.length}/9 digits).` };
+    if (cleaned.length > 9) return { isValid: false, error: `Phone number is too long (${cleaned.length}/9 digits).` };
+    return { isValid: true, normalized: "254" + cleaned };
+  }
+
+  return { isValid: false, error: "Invalid phone format. Use 07XXXXXXXX, 01XXXXXXXX, or 254XXXXXXXXX." };
 }
 
 export default async function handler(req: any, res: any) {
   Object.entries(corsHeaders).forEach(([key, value]) => res.setHeader(key, value));
 
-  if (req.method === "OPTIONS") {
-    return res.status(204).end();
-  }
-
-  if (req.method !== "POST") {
-    return res.status(405).json({ message: "Method not allowed" });
-  }
-
-  const authHeader = getAuthHeader();
-  const channelId = getChannelId();
-
-  if (!authHeader || !channelId) {
-    return res.status(500).json({
-      success: false,
-      message: "PayHero is not configured.",
-    });
-  }
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method !== "POST") return res.status(405).json({ message: "Method not allowed" });
 
   try {
     const body = parseBody(req);
+
     const rawPhone =
       (typeof body.phone === "string" ? body.phone : undefined) ??
       (typeof body.phoneNumber === "string" ? body.phoneNumber : undefined) ??
       (typeof body.phone_number === "string" ? body.phone_number : undefined) ??
       (typeof body.msisdn === "string" ? body.msisdn : undefined);
 
-    const normalizedPhone = normalizePhoneNumber(rawPhone);
-    if (!normalizedPhone) {
-      return res.status(400).json({ success: false, message: "Invalid phone number format" });
+    const phoneValidation = validateAndNormalizePhone(rawPhone);
+    if (!phoneValidation.isValid) {
+      return res.status(400).json({ success: false, message: phoneValidation.error });
     }
 
     const amount = Number(body.amount);
@@ -131,96 +109,55 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ success: false, message: "Invalid amount" });
     }
 
-    const referencePrefix =
-      typeof body.referencePrefix === "string" ? body.referencePrefix : "GROUPSUPER";
-    const externalReference =
+    const referencePrefix = typeof body.referencePrefix === "string" ? body.referencePrefix : "GROUPSUPER";
+    const reference =
       typeof body.reference === "string"
         ? body.reference
         : `${referencePrefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     const payload = {
-      amount: Math.round(amount),
-      phone_number: normalizedPhone,
-      channel_id: channelId,
-      provider: "m-pesa",
-      external_reference: externalReference,
-      customer_name: typeof body.customer_name === "string" ? body.customer_name : undefined,
-      description:
-        typeof body.description === "string" ? body.description : "Processing fee",
+      api_key: MEGAPAY_API_KEY,
+      email: MEGAPAY_EMAIL,
+      amount: String(Math.round(amount)),
+      msisdn: phoneValidation.normalized!,
+      reference,
     };
 
-    // ── Retry logic: up to 3 attempts with exponential backoff ──────────────
-    // PayHero occasionally returns a transient 401/5xx on the first request.
-    // Retrying after a short delay resolves it without the user doing anything.
-    const MAX_ATTEMPTS = 3;
-    const RETRY_DELAYS_MS = [1000, 2500]; // wait 1s before attempt 2, 2.5s before attempt 3
+    const megapayRes = await fetch(MEGAPAY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
 
-    let payheroRes: Response | null = null;
-    let data: Record<string, unknown> | null = null;
-    let lastStatus = 500;
+    const data = (await megapayRes.json().catch(() => null)) as Record<string, unknown> | null;
 
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      payheroRes = await fetch(`${PAYHERO_BASE_URL}/api/v2/payments`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: authHeader,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      data = (await payheroRes.json().catch(() => null)) as Record<string, unknown> | null;
-      lastStatus = payheroRes.status;
-
-      // Success — break out immediately
-      if (payheroRes.ok && data) break;
-
-      // On a transient error (401, 429, 5xx) wait before retrying
-      const isRetryable = lastStatus === 401 || lastStatus === 429 || lastStatus >= 500;
-      if (isRetryable && attempt < MAX_ATTEMPTS) {
-        await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS_MS[attempt - 1]));
-        continue;
-      }
-
-      // Non-retryable error (400, 422, etc.) — fail immediately
-      break;
-    }
-
-    if (!payheroRes?.ok || !data) {
-      return res.status(lastStatus || 500).json({
+    if (!megapayRes.ok || !data) {
+      return res.status(megapayRes.status || 500).json({
         success: false,
-        message:
-          (typeof data?.error_message === "string" ? data.error_message : null) ??
-          (typeof data?.message === "string" ? data.message : null) ??
-          (typeof data?.error === "string" ? data.error : null) ??
-          "Payment initiation failed",
+        message: (typeof data?.message === "string" ? data.message : null) ?? "Payment initiation failed",
         raw: data,
       });
     }
 
-    const checkoutId = extractReference(data);
-    const success =
-      data.success === true ||
-      String(data.status ?? "").toLowerCase() === "success" ||
-      Boolean(checkoutId);
+    // MegaPay success: { "success": "200", "massage": "...", "transaction_request_id": "SOFTPID..." }
+    const transactionId = typeof data.transaction_request_id === "string" ? data.transaction_request_id : null;
+    const isSuccess = String(data.success) === "200" || Boolean(transactionId);
 
-    if (!success || !checkoutId) {
+    if (!isSuccess || !transactionId) {
       return res.status(400).json({
         success: false,
-        message:
-          (typeof data.message === "string" ? data.message : null) ??
-          "Payment initiation failed",
+        message: (typeof data.massage === "string" ? data.massage : null) ?? "Payment initiation failed",
         raw: data,
       });
     }
 
     return res.status(200).json({
       success: true,
-      checkoutId,
-      checkoutRequestId: checkoutId,
-      reference: externalReference,
-      normalizedPhone: normalizedPhone,
-      message: typeof data.message === "string" ? data.message : "STK push initiated",
+      checkoutId: transactionId,
+      checkoutRequestId: transactionId,
+      reference,
+      normalizedPhone: phoneValidation.normalized,
+      message: typeof data.massage === "string" ? data.massage : "STK push initiated",
       raw: data,
     });
   } catch (err) {
